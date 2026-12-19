@@ -3336,7 +3336,17 @@ class DataFrame(FrameBase):
 
     @derived_from(pd.DataFrame)
     def explode(self, column):
-        column = _convert_to_list(column)
+        columns = self.columns
+        if (
+            isinstance(column, tuple)
+            and isinstance(columns, pd.MultiIndex)
+            and len(column) == columns.nlevels
+            and column in columns
+        ):
+            # Keep a complete MultiIndex label as a single column.
+            column = [column]
+        else:
+            column = _convert_to_list(column)
         return new_collection(expr.ExplodeFrame(self, column=column))
 
     @derived_from(pd.DataFrame)

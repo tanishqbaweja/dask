@@ -203,6 +203,47 @@ def test_explode():
 
 
 @xfail_gpu("https://github.com/rapidsai/cudf/issues/10271")
+@pytest.mark.parametrize("npartitions", [1, 2])
+@pytest.mark.parametrize("project", [False, True])
+def test_explode_tuple_column_label(npartitions, project):
+    tags = ("item", "tags")
+    score = ("meta", "score")
+    pdf = pd.DataFrame({"tags": [[1, 2], [3], [], [5, 7]], "score": [11, 12, 13, 14]})
+    pdf.columns = pd.MultiIndex.from_tuples([tags, score], names=["field", "detail"])
+
+    with dask.config.set({"dataframe.convert-string": False}):
+        result = from_pandas(pdf, npartitions=npartitions).explode(tags)
+        expected = pdf.explode(tags)
+        if project:
+            result = result[[score]]
+            expected = expected[[score]]
+        assert_eq(result, expected, check_divisions=True, sort_results=False)
+
+
+@xfail_gpu("https://github.com/rapidsai/cudf/issues/10271")
+@pytest.mark.parametrize("columns", [("a", "b"), ["a", "b"]])
+def test_explode_multiple_flat_columns(columns):
+    pdf = pd.DataFrame(
+        {"a": [[1, 2], [3], []], "b": [[4, 5], [6], []], "score": [10, 20, 30]}
+    )
+    with dask.config.set({"dataframe.convert-string": False}):
+        result = from_pandas(pdf, npartitions=2).explode(columns)
+        assert_eq(result, pdf.explode(["a", "b"]), sort_results=False)
+
+
+@xfail_gpu("https://github.com/rapidsai/cudf/issues/10271")
+def test_explode_flat_tuple_and_component_labels():
+    column = ("a", "b")
+    pdf = pd.DataFrame(
+        [[10, [1, 2], [3, 4], "x"], [20, [5, 6], [7, 8], "y"]],
+        columns=pd.Index([column, "a", "b", "other"], tupleize_cols=False),
+    )
+    with dask.config.set({"dataframe.convert-string": False}):
+        result = from_pandas(pdf, npartitions=2).explode(column)
+        assert_eq(result, pdf.explode(["a", "b"]), sort_results=False)
+
+
+@xfail_gpu("https://github.com/rapidsai/cudf/issues/10271")
 def test_explode_simplify(pdf):
     pdf["z"] = 1
     df = from_pandas(pdf)
